@@ -1,7 +1,6 @@
 # SamosirGo frontend automation tests
 
-The Cucumber suite includes a profile language scenario and a destination-save
-scenario from the Explore page.
+The Cucumber suite includes feature home, explore, saved, and profile.
 
 ## Setup
 

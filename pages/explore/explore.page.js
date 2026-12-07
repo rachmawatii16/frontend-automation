@@ -322,6 +322,12 @@ class ExplorePage {
     const cards = this.getDestinationCards();
     const count = await cards.count();
     assert.ok(count > 0, 'Expected filtered destination cards');
+    const normalize = (value) => value
+      .normalize('NFKC')
+      .trim()
+      .replace(/\s+/g, ' ')
+      .toLowerCase();
+    const expectedDistrict = normalize(district);
 
     for (let index = 0; index < count; index += 1) {
       const location = await this.findUniqueLocator(`location in destination card ${index + 1}`, [
@@ -329,9 +335,10 @@ class ExplorePage {
         { strategy: 'XPath', locator: cards.nth(index).locator('xpath=(.//p)[1]') },
       ]);
       const locationText = (await location.innerText()).trim();
+      const locationDistricts = locationText.split('·').map(normalize);
 
       assert.ok(
-        locationText.toLowerCase().includes(district.toLowerCase()),
+        locationDistricts.includes(expectedDistrict),
         `Expected "${locationText}" to belong to the "${district}" district`,
       );
     }
@@ -447,7 +454,9 @@ class ExplorePage {
       );
     }
 
-    const savedHeartButton = await this.getSavedDestinationCardHeartButton(card);
+    const savedHeartButton = card.locator(
+      'button[aria-label="Remove from saved"][aria-pressed="true"]',
+    );
     await savedHeartButton.waitFor({ state: 'visible' });
     assert.equal(await savedHeartButton.getAttribute('aria-pressed'), 'true');
     assert.equal(
@@ -468,6 +477,15 @@ class ExplorePage {
       `Expected "${destinationName}" to be unsaved before clicking its card heart`,
     );
     await heartButton.click();
+    const savedHeartButton = card.locator(
+      'button[aria-label="Remove from saved"][aria-pressed="true"]',
+    );
+    await savedHeartButton.waitFor({ state: 'visible' });
+    assert.equal(
+      await savedHeartButton.getAttribute('aria-pressed'),
+      'true',
+      `Expected "${destinationName}" to be saved after clicking its card heart`,
+    );
     this.selectedDestinationSurface = 'card';
     assert.equal(
       new URL(this.page.url()).pathname,
@@ -492,7 +510,9 @@ class ExplorePage {
     );
     await savedHeartButton.click();
 
-    const unsavedHeartButton = await this.getUnsavedDestinationCardHeartButton(card);
+    const unsavedHeartButton = card.locator(
+      'button[aria-label="Save destination"][aria-pressed="false"]',
+    );
     await unsavedHeartButton.waitFor({ state: 'visible' });
     assert.equal(await unsavedHeartButton.getAttribute('aria-pressed'), 'false');
     this.selectedDestinationSurface = 'card';
@@ -668,20 +688,19 @@ class ExplorePage {
     assert.equal(await searchBar.inputValue(), this.searchKeyword);
 
     await this.page.waitForFunction(
-      (initialCount) => {
-        const resultCount = document.querySelectorAll('main a[href^="/destination/"]').length;
-        return resultCount > 0 && resultCount !== initialCount;
+      (keyword) => {
+        const cards = [...document.querySelectorAll('main a[href^="/destination/"]')];
+        const normalizedKeyword = keyword.toLowerCase();
+        return cards.length > 0 && cards.every((card) => {
+          const name = card.querySelector('h3')?.textContent?.trim().toLowerCase();
+          return Boolean(name && name.includes(normalizedKeyword));
+        });
       },
-      this.initialDestinationCount,
+      this.searchKeyword,
     );
 
     const resultCount = await this.getDestinationCards().count();
     assert.ok(resultCount > 0, `Expected results for "${this.searchKeyword}"`);
-    assert.notEqual(
-      resultCount,
-      this.initialDestinationCount,
-      'Expected the destination list to change after searching',
-    );
   }
 
   async assertNoDestinationCardsDisplayed() {
@@ -888,37 +907,40 @@ class ExplorePage {
   async assertAvailableImagesDisplayed() {
     const cards = this.getDestinationCards();
     const count = await cards.count();
-    let availableImageFound = false;
 
     for (let index = 0; index < count; index += 1) {
-      const image = cards.nth(index).locator('img').first();
-      if (await image.count() === 0) {
-        continue;
+      const images = cards.nth(index).locator('img');
+      const imageCount = await images.count();
+
+      for (let imageIndex = 0; imageIndex < imageCount; imageIndex += 1) {
+        const image = images.nth(imageIndex);
+        const source = await image.getAttribute('src');
+        const imagePath = source ? new URL(source, this.baseUrl).pathname : null;
+
+        if (imagePath === '/images/photo-unavailable.svg') {
+          continue;
+        }
+
+        assert.ok(
+          source,
+          `Expected image ${imageIndex + 1} in destination card ${index + 1} to have a source`,
+        );
+        assert.equal(
+          await image.isVisible(),
+          true,
+          `Expected available image ${imageIndex + 1} in destination card ${index + 1} to be visible`,
+        );
+
+        await image.scrollIntoViewIfNeeded();
+        const imageHandle = await image.elementHandle();
+        await this.page.waitForFunction((element) => element.complete, imageHandle);
+        assert.ok(
+          await image.evaluate((element) => element.naturalWidth > 0),
+          `Expected available image ${imageIndex + 1} in destination card ${index + 1} `
+            + `to load from "${source}"`,
+        );
       }
-
-      const source = await image.getAttribute('src');
-      const altText = await image.getAttribute('alt') || '';
-      if (!source || /photo-unavailable/i.test(`${source} ${altText}`)) {
-        continue;
-      }
-
-      assert.equal(
-        await image.isVisible(),
-        true,
-        `Expected the available image in destination card ${index + 1} to be visible`,
-      );
-      availableImageFound = true;
-
-      await image.scrollIntoViewIfNeeded();
-      await image.evaluate((element) => element.decode());
-      assert.ok(
-        await image.evaluate((element) => element.naturalWidth > 0),
-        `Expected the available image in destination card ${index + 1} to load`,
-      );
-      break;
     }
-
-    assert.ok(availableImageFound, 'Expected at least one destination image to be available');
   }
 
   async getSearchBar() {

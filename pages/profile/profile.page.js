@@ -96,6 +96,7 @@ class ProfilePage {
 
     for (const text of languageContent.text) {
       const exactText = this.page.locator('main').getByText(text, { exact: true });
+      await exactText.waitFor({ state: 'visible' });
       assert.equal(
         await exactText.count(),
         1,

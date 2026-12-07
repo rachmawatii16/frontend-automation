@@ -76,6 +76,9 @@ class DestinationDetailsPage {
     ]);
     assert.equal((await heading.innerText()).trim(), this.selectedDestinationName);
 
+    await this.page.locator(
+      'main article > div.relative > div.relative button[aria-label="Remove from saved"][aria-pressed="true"]',
+    ).waitFor({ state: 'visible' });
     const heartButton = await this.getSavedDestinationDetailsHeartButton();
     assert.equal(
       await heartButton.getAttribute('aria-pressed'),
@@ -98,6 +101,15 @@ class DestinationDetailsPage {
       `Expected "${this.selectedDestinationName}" to be unsaved before clicking its heart`,
     );
     await heartButton.click();
+    const savedHeartButton = this.page.locator(
+      'main article > div.relative > div.relative button[aria-label="Remove from saved"][aria-pressed="true"]',
+    );
+    await savedHeartButton.waitFor({ state: 'visible' });
+    assert.equal(
+      await savedHeartButton.getAttribute('aria-pressed'),
+      'true',
+      `Expected "${this.selectedDestinationName}" to be saved after clicking its details heart`,
+    );
     this.selectedDestinationSurface = 'details';
   }
 
@@ -116,7 +128,9 @@ class DestinationDetailsPage {
     );
     await savedHeartButton.click();
 
-    const unsavedHeartButton = await this.getUnsavedDestinationDetailsHeartButton();
+    const unsavedHeartButton = this.page.locator(
+      'main article > div.relative > div.relative button[aria-label="Save destination"][aria-pressed="false"]',
+    );
     await unsavedHeartButton.waitFor({ state: 'visible' });
     assert.equal(await unsavedHeartButton.getAttribute('aria-pressed'), 'false');
     this.selectedDestinationSurface = 'details';

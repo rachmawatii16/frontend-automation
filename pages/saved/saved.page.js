@@ -58,6 +58,14 @@ class SavedPage {
       '/saved',
       'Expected to check the empty state on the Saved page',
     );
+    await this.page.waitForFunction(() => {
+      const main = document.querySelector('main');
+      return [...(main?.querySelectorAll('h3') || [])].some(
+        (heading) => !heading.closest('a[href^="/destination/"]')
+          && window.getComputedStyle(heading).visibility !== 'hidden'
+          && heading.getClientRects().length > 0,
+      );
+    });
     assert.equal(
       await this.page.locator('main a[href^="/destination/"]').count(),
       0,
@@ -162,6 +170,24 @@ class SavedPage {
 
   async assertDestinationNotVisible(destinationName) {
     assert.ok(destinationName, 'Select a destination before checking the Saved page');
+
+    await this.page.waitForFunction((name) => {
+      const main = document.querySelector('main');
+      if (!main) {
+        return false;
+      }
+
+      const cards = [...main.querySelectorAll('a[href^="/destination/"]')];
+      const emptyStateVisible = [...main.querySelectorAll('h3')].some(
+        (heading) => !heading.closest('a[href^="/destination/"]')
+          && window.getComputedStyle(heading).visibility !== 'hidden'
+          && heading.getClientRects().length > 0,
+      );
+      return emptyStateVisible
+        || (cards.length > 0
+          && cards.every((card) => card.querySelector('h3')?.textContent?.trim())
+          && !cards.some((card) => card.querySelector('h3')?.textContent?.trim() === name));
+    }, destinationName);
 
     const title = JSON.stringify(destinationName);
     const destinationByCss = this.page.locator(

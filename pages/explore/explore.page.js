@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const { DestinationDetailsPage } = require('../destination-details/destination-details.page');
 
 class ExplorePage {
   constructor(
@@ -356,32 +357,56 @@ class ExplorePage {
       destinationPaths.push(destinationPath);
     }
 
-    for (const destinationPath of destinationPaths) {
-      await this.page.goto(new URL(destinationPath, this.baseUrl).toString(), {
-        waitUntil: 'domcontentloaded',
-      });
+    const originalState = {
+      url: this.page.url(),
+      historyLength: await this.page.evaluate(() => window.history.length),
+      searchKeyword: this.searchKeyword,
+      searchInputValue: await (await this.getSearchBar()).inputValue(),
+      selectedDistrict: this.selectedDistrict,
+      selectedCategory: this.selectedCategory,
+      selectedDestinationName: this.selectedDestinationName,
+      selectedDestinationSurface: this.selectedDestinationSurface,
+    };
+    let verificationPage;
 
-      const categoryLabel = await this.findUniqueLocator(
-        `complete category list for ${destinationPath}`,
-        [
-          { strategy: 'CSS', locator: this.page.locator('main article h1 ~ p') },
-          {
-            strategy: 'XPath',
-            locator: this.page.locator('xpath=//main/article//h1/following-sibling::p[1]'),
-          },
-        ],
-      );
-      await categoryLabel.waitFor({ state: 'visible' });
-      const categoryText = (await categoryLabel.innerText()).trim();
-      const categories = categoryText
-        .split('•')
-        .map((label) => label.trim().replace(/^.*?\s+/, '').toLowerCase());
+    try {
+      verificationPage = await this.page.context().newPage();
+      const destinationDetailsPage = new DestinationDetailsPage(verificationPage);
 
-      assert.ok(
-        categories.includes(category.toLowerCase()),
-        `Expected destination ${destinationPath} to belong to the "${category}" category; `
-          + `detail page showed "${categoryText}"`,
+      for (const destinationPath of destinationPaths) {
+        await verificationPage.goto(new URL(destinationPath, this.baseUrl).toString(), {
+          waitUntil: 'domcontentloaded',
+        });
+        await destinationDetailsPage.assertDestinationBelongsToCategory(
+          destinationPath,
+          category,
+        );
+      }
+    } finally {
+      if (verificationPage && !verificationPage.isClosed()) {
+        await verificationPage.close();
+      }
+
+      assert.equal(
+        this.page.url(),
+        originalState.url,
+        'Expected category verification to preserve the Explore URL',
       );
+      assert.equal(
+        await this.page.evaluate(() => window.history.length),
+        originalState.historyLength,
+        'Expected category verification to preserve Explore browser history',
+      );
+      assert.equal(this.searchKeyword, originalState.searchKeyword);
+      assert.equal(
+        await (await this.getSearchBar()).inputValue(),
+        originalState.searchInputValue,
+        'Expected category verification to preserve the Explore search query',
+      );
+      assert.equal(this.selectedDistrict, originalState.selectedDistrict);
+      assert.equal(this.selectedCategory, originalState.selectedCategory);
+      assert.equal(this.selectedDestinationName, originalState.selectedDestinationName);
+      assert.equal(this.selectedDestinationSurface, originalState.selectedDestinationSurface);
     }
   }
 
@@ -636,19 +661,13 @@ class ExplorePage {
 
   async getDestinationCard(destinationName) {
     await this.getDestinationCards().first().waitFor({ state: 'visible' });
-    const title = JSON.stringify(destinationName);
+    const destinationCard = this.getDestinationCards().filter({
+      has: this.page.getByRole('heading', { name: destinationName, exact: true }),
+    });
     return this.findUniqueLocator(`destination card "${destinationName}"`, [
       {
-        strategy: 'CSS',
-        locator: this.page.locator(
-          `main a[href^="/destination/"]:has(h3:text-is(${title}))`,
-        ),
-      },
-      {
-        strategy: 'XPath',
-        locator: this.page.locator(
-          `xpath=//main//a[starts-with(@href, "/destination/")][.//h3[normalize-space(.)=${this.xpathLiteral(destinationName)}]]`,
-        ),
+        strategy: 'role',
+        locator: destinationCard,
       },
     ]);
   }
@@ -782,8 +801,7 @@ class ExplorePage {
     for (let index = 0; index < count; index += 1) {
       const card = cards.nth(index);
       const name = await this.findUniqueLocator(`name in search result ${index + 1}`, [
-        { strategy: 'CSS', locator: card.locator('h3') },
-        { strategy: 'XPath', locator: card.locator('xpath=.//h3') },
+        { strategy: 'role', locator: card.getByRole('heading', { level: 3 }) },
       ]);
       const destinationName = (await name.innerText()).trim();
 
@@ -880,8 +898,7 @@ class ExplorePage {
     for (let index = 0; index < count; index += 1) {
       const card = cards.nth(index);
       const name = await this.findUniqueLocator(`name in destination card ${index + 1}`, [
-        { strategy: 'CSS', locator: card.locator('h3') },
-        { strategy: 'XPath', locator: card.locator('xpath=.//h3') },
+        { strategy: 'role', locator: card.getByRole('heading', { level: 3 }) },
       ]);
       const location = await this.findUniqueLocator(`location in destination card ${index + 1}`, [
         { strategy: 'CSS', locator: card.locator('p').nth(0) },

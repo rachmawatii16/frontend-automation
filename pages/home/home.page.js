@@ -125,14 +125,10 @@ class HomePage {
   async getExploreCta() {
     return this.findUniqueLocator('home page explore CTA', [
       {
-        strategy: 'CSS',
-        locator: this.page.locator('main #home-heading ~ div a[href="/explore"]'),
-      },
-      {
-        strategy: 'XPath',
-        locator: this.page.locator(
-          'xpath=//main//h1[@id="home-heading"]/following-sibling::div//a[@href="/explore"]',
-        ),
+        strategy: 'role',
+        locator: this.page.getByRole('link', {
+          name: /^(?:Browse all places|Lihat semua tempat)$/,
+        }),
       },
     ]);
   }
@@ -140,14 +136,8 @@ class HomePage {
   async getMapCta() {
     return this.findUniqueLocator('home page map CTA', [
       {
-        strategy: 'CSS',
-        locator: this.page.locator('main #home-heading ~ div a[href="/map"]'),
-      },
-      {
-        strategy: 'XPath',
-        locator: this.page.locator(
-          'xpath=//main//h1[@id="home-heading"]/following-sibling::div//a[@href="/map"]',
-        ),
+        strategy: 'role',
+        locator: this.page.getByRole('link', { name: /^(?:Open map|Buka peta)$/ }),
       },
     ]);
   }

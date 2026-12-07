@@ -57,6 +57,44 @@ class DestinationDetailsPage {
     assert.equal((await heading.innerText()).trim(), destinationName);
   }
 
+  async assertDestinationBelongsToCategory(destinationPath, category) {
+    const expectedPath = new URL(destinationPath, this.page.url()).pathname;
+    const actualPath = new URL(this.page.url()).pathname;
+    assert.equal(
+      actualPath,
+      expectedPath,
+      `Expected destination details for "${destinationPath}" while checking category "${category}"`,
+    );
+
+    const heading = this.page.getByRole('heading', { level: 1 });
+    await heading.waitFor({ state: 'visible' });
+    const destinationName = (await heading.innerText()).trim();
+    const categoryLabelLocator = this.page.locator('main article h1 ~ p');
+    await categoryLabelLocator.waitFor({ state: 'visible' });
+
+    const categoryLabel = await this.findUniqueLocator(
+      `complete category list for "${destinationName}"`,
+      [
+        { strategy: 'CSS', locator: categoryLabelLocator },
+        {
+          strategy: 'XPath',
+          locator: this.page.locator('xpath=//main/article//h1/following-sibling::p[1]'),
+        },
+      ],
+    );
+    const categoryText = (await categoryLabel.innerText()).trim();
+    const categories = categoryText
+      .split('•')
+      .map((label) => label.trim().replace(/^.*?\s+/, '').toLowerCase());
+
+    assert.ok(
+      categories.includes(category.toLowerCase()),
+      `Destination "${destinationName}" (${destinationPath}) was expected to include `
+        + `category "${category}", but its complete categories were `
+        + `[${categories.join(', ')}] (displayed as "${categoryText}")`,
+    );
+  }
+
   async assertDestinationDetailsPageDisplayed() {
     assert.ok(this.selectedDestinationName, 'Select a destination before checking its details');
     assert.equal(

@@ -66,15 +66,15 @@ When('user clicks the {string} destination card', async function (destinationNam
 });
 
 When('user clicks the heart button', async function () {
-  await this.explorePage.unsaveDestinationFromDetailsPage();
+  await this.destinationDetailsPage.unsaveDestinationFromDetailsPage();
 });
 
 When('user is redirected to the destination details page', async function () {
-  await this.explorePage.assertRedirectedToDestinationDetailsPage();
+  await this.destinationDetailsPage.assertRedirectedToDestinationDetailsPage();
 });
 
 When('user clicks the heart button on the destination details page', async function () {
-  await this.explorePage.clickDestinationDetailsHeartButton();
+  await this.destinationDetailsPage.clickDestinationDetailsHeartButton();
 });
 
 When('user opens the Saved page', async function () {
@@ -90,7 +90,7 @@ When('user navigates to the Saved page', async function () {
 });
 
 Then('the destination details page is displayed', async function () {
-  await this.explorePage.assertDestinationDetailsPageDisplayed();
+  await this.destinationDetailsPage.assertDestinationDetailsPageDisplayed();
 });
 
 Then('the Saved page is displayed successfully', async function () {
@@ -106,7 +106,12 @@ Then('the {string} button is displayed', async function (buttonLabel) {
 });
 
 Then('user can see that the heart button turns red', async function () {
-  await this.explorePage.assertSelectedDestinationHeartIsRed();
+  if (this.explorePage.selectedDestinationSurface === 'details') {
+    await this.destinationDetailsPage.assertSelectedDestinationHeartIsRed();
+    return;
+  }
+
+  await this.explorePage.assertSelectedDestinationCardHeartIsRed();
 });
 
 Then('user can see that the heart icon changes to its unsaved state', async function () {
@@ -121,7 +126,7 @@ Then('the heart icon changes to its unsaved state', async function () {
     return;
   }
 
-  await this.explorePage.assertSelectedDestinationDetailsHeartIsUnsaved();
+  await this.destinationDetailsPage.assertSelectedDestinationDetailsHeartIsUnsaved();
 });
 
 Then('user can see the selected destination on the Saved page', async function () {

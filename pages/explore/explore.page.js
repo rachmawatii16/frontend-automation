@@ -1,8 +1,15 @@
 const assert = require('node:assert/strict');
 
-class ExploreListingPage {
-  constructor(page) {
+class ExplorePage {
+  constructor(
+    page,
+    destinationSelection = {
+      selectedDestinationName: null,
+      selectedDestinationSurface: null,
+    },
+  ) {
     this.page = page;
+    this.destinationSelection = destinationSelection;
     this.searchKeyword = null;
     this.initialDestinationCount = null;
     this.selectedSuggestion = null;
@@ -12,6 +19,22 @@ class ExploreListingPage {
     this.destinationPathsBeforeReload = null;
     this.destinationPathsBeforeSearch = null;
     this.filtersReset = false;
+  }
+
+  get selectedDestinationName() {
+    return this.destinationSelection.selectedDestinationName;
+  }
+
+  set selectedDestinationName(destinationName) {
+    this.destinationSelection.selectedDestinationName = destinationName;
+  }
+
+  get selectedDestinationSurface() {
+    return this.destinationSelection.selectedDestinationSurface;
+  }
+
+  set selectedDestinationSurface(surface) {
+    this.destinationSelection.selectedDestinationSurface = surface;
   }
 
   get baseUrl() {
@@ -24,6 +47,12 @@ class ExploreListingPage {
 
   async open() {
     await this.page.goto(`${this.baseUrl}/explore`, { waitUntil: 'domcontentloaded' });
+    await this.page.locator('main h1').waitFor({ state: 'visible' });
+    const heading = await this.findUniqueLocator('Explore page heading', [
+      { strategy: 'CSS', locator: this.page.locator('main h1') },
+      { strategy: 'XPath', locator: this.page.locator('xpath=//main//h1') },
+    ]);
+    await heading.waitFor({ state: 'visible' });
   }
 
   async openFilters() {
@@ -389,6 +418,241 @@ class ExploreListingPage {
     assert.ok(this.initialDestinationCount, 'Expected destination cards on the explore page');
   }
 
+  async assertDestinationNotSaved(destinationName) {
+    this.selectedDestinationName = destinationName;
+    this.selectedDestinationSurface = null;
+    const card = await this.getDestinationCard(destinationName);
+    const saveButton = await this.getUnsavedDestinationCardHeartButton(card);
+
+    assert.equal(
+      await saveButton.getAttribute('aria-pressed'),
+      'false',
+      `Expected "${destinationName}" to be unsaved before the test`,
+    );
+  }
+
+  async ensureDestinationIsSaved(destinationName) {
+    this.selectedDestinationName = destinationName;
+    const card = await this.getDestinationCard(destinationName);
+    const heartButton = await this.getDestinationCardHeartButton(card);
+    const pressed = await heartButton.getAttribute('aria-pressed');
+
+    if (pressed === 'false') {
+      await heartButton.click();
+    } else {
+      assert.equal(
+        pressed,
+        'true',
+        `Expected "${destinationName}" to have a valid saved-state heart button`,
+      );
+    }
+
+    const savedHeartButton = await this.getSavedDestinationCardHeartButton(card);
+    await savedHeartButton.waitFor({ state: 'visible' });
+    assert.equal(await savedHeartButton.getAttribute('aria-pressed'), 'true');
+    assert.equal(
+      new URL(this.page.url()).pathname,
+      '/explore',
+      'Expected saving the destination during setup to keep the user on Explore',
+    );
+    this.selectedDestinationSurface = 'card';
+  }
+
+  async saveDestinationFromCard(destinationName) {
+    this.assertSelectedDestination(destinationName);
+    const card = await this.getDestinationCard(destinationName);
+    const heartButton = await this.getDestinationCardHeartButton(card);
+    assert.equal(
+      await heartButton.getAttribute('aria-pressed'),
+      'false',
+      `Expected "${destinationName}" to be unsaved before clicking its card heart`,
+    );
+    await heartButton.click();
+    this.selectedDestinationSurface = 'card';
+    assert.equal(
+      new URL(this.page.url()).pathname,
+      '/explore',
+      'Expected the card heart click to keep the user on Explore',
+    );
+  }
+
+  async unsaveDestinationFromCard(destinationName) {
+    this.assertSelectedDestination(destinationName);
+    assert.equal(
+      this.selectedDestinationSurface,
+      'card',
+      'Save the destination on its Explore card before removing it',
+    );
+    const card = await this.getDestinationCard(destinationName);
+    const savedHeartButton = await this.getSavedDestinationCardHeartButton(card);
+    assert.equal(
+      await savedHeartButton.getAttribute('aria-pressed'),
+      'true',
+      `Expected "${destinationName}" to be saved before clicking its card heart`,
+    );
+    await savedHeartButton.click();
+
+    const unsavedHeartButton = await this.getUnsavedDestinationCardHeartButton(card);
+    await unsavedHeartButton.waitFor({ state: 'visible' });
+    assert.equal(await unsavedHeartButton.getAttribute('aria-pressed'), 'false');
+    this.selectedDestinationSurface = 'card';
+  }
+
+  async openDestinationDetailsPage(destinationName) {
+    this.assertSelectedDestination(destinationName);
+    const card = await this.getDestinationCard(destinationName);
+    await card.waitFor({ state: 'visible' });
+    await card.click();
+    await this.page.waitForURL((url) => /\/destination\/[^/]+$/.test(url.pathname));
+    this.selectedDestinationSurface = 'details';
+  }
+
+  async assertSelectedDestinationCardHeartIsRed() {
+    assert.ok(this.selectedDestinationName, 'Open a destination before checking its heart');
+    assert.equal(
+      this.selectedDestinationSurface,
+      'card',
+      'Save the destination from its Explore card before checking its heart',
+    );
+    const card = await this.getDestinationCard(this.selectedDestinationName);
+    const heartButton = await this.getSavedDestinationCardHeartButton(card);
+    await this.assertHeartIsRed(heartButton);
+  }
+
+  async assertHeartIsRed(heartButton) {
+    await heartButton.waitFor({ state: 'visible' });
+
+    const heart = await this.findUniqueLocator('saved destination heart icon', [
+      { strategy: 'CSS', locator: heartButton.locator('svg') },
+      { strategy: 'XPath', locator: heartButton.locator('xpath=.//svg') },
+    ]);
+    const heartClass = await heart.getAttribute('class');
+    assert.ok(heartClass?.includes('fill-rose-500'), 'Expected the saved heart to use the red fill style');
+    assert.ok(heartClass?.includes('text-rose-500'), 'Expected the saved heart to use the red text style');
+    const fillColor = await heart.evaluate((element) => getComputedStyle(element).fill);
+    assert.notEqual(fillColor, 'none', 'Expected the saved heart to have a visible fill color');
+  }
+
+  async assertSelectedDestinationCardHeartIsUnsaved() {
+    assert.ok(this.selectedDestinationName, 'Select a destination before checking its heart');
+    assert.equal(
+      this.selectedDestinationSurface,
+      'card',
+      'Remove the destination from its Explore card before checking its heart',
+    );
+    const card = await this.getDestinationCard(this.selectedDestinationName);
+    const heartButton = await this.getUnsavedDestinationCardHeartButton(card);
+    await heartButton.waitFor({ state: 'visible' });
+    assert.equal(await heartButton.getAttribute('aria-label'), 'Save destination');
+    assert.equal(await heartButton.getAttribute('aria-pressed'), 'false');
+
+    const heart = await this.findUniqueLocator('unsaved destination heart icon', [
+      { strategy: 'CSS', locator: heartButton.locator('svg') },
+      { strategy: 'XPath', locator: heartButton.locator('xpath=.//svg') },
+    ]);
+    const heartClass = await heart.getAttribute('class');
+    assert.ok(heartClass?.includes('text-slate-600'), 'Expected the unsaved heart to use its neutral style');
+    assert.ok(
+      !heartClass?.includes('fill-rose-500'),
+      'Expected the unsaved heart to have no red fill',
+    );
+    assert.equal(
+      await heart.evaluate((element) => getComputedStyle(element).fill),
+      'none',
+      'Expected the unsaved heart icon to have no fill',
+    );
+  }
+
+  async getDestinationCardHeartButton(card) {
+    return this.findUniqueLocator('destination card heart button', [
+      {
+        strategy: 'CSS',
+        locator: card.locator(
+          'button[aria-label="Save destination"], button[aria-label="Remove from saved"]',
+        ),
+      },
+      {
+        strategy: 'XPath',
+        locator: card.locator(
+          'xpath=.//button[@aria-label="Save destination" or @aria-label="Remove from saved"]',
+        ),
+      },
+    ]);
+  }
+
+  async getSavedDestinationCardHeartButton(card) {
+    return this.findUniqueLocator('saved destination card heart button', [
+      {
+        strategy: 'CSS',
+        locator: card.locator(
+          'button[aria-label="Remove from saved"][aria-pressed="true"]',
+        ),
+      },
+      {
+        strategy: 'XPath',
+        locator: card.locator(
+          'xpath=.//button[@aria-label="Remove from saved" and @aria-pressed="true"]',
+        ),
+      },
+    ]);
+  }
+
+  async getUnsavedDestinationCardHeartButton(card) {
+    return this.findUniqueLocator('unsaved destination card heart button', [
+      {
+        strategy: 'CSS',
+        locator: card.locator(
+          'button[aria-label="Save destination"][aria-pressed="false"]',
+        ),
+      },
+      {
+        strategy: 'XPath',
+        locator: card.locator(
+          'xpath=.//button[@aria-label="Save destination" and @aria-pressed="false"]',
+        ),
+      },
+    ]);
+  }
+
+  async getDestinationCard(destinationName) {
+    await this.getDestinationCards().first().waitFor({ state: 'visible' });
+    const title = JSON.stringify(destinationName);
+    return this.findUniqueLocator(`destination card "${destinationName}"`, [
+      {
+        strategy: 'CSS',
+        locator: this.page.locator(
+          `main a[href^="/destination/"]:has(h3:text-is(${title}))`,
+        ),
+      },
+      {
+        strategy: 'XPath',
+        locator: this.page.locator(
+          `xpath=//main//a[starts-with(@href, "/destination/")][.//h3[normalize-space(.)=${this.xpathLiteral(destinationName)}]]`,
+        ),
+      },
+    ]);
+  }
+
+  assertSelectedDestination(destinationName) {
+    assert.equal(
+      this.selectedDestinationName,
+      destinationName,
+      'The selected destination must match the destination from the unsaved-state precondition',
+    );
+  }
+
+  xpathLiteral(value) {
+    if (!value.includes('"')) {
+      return `"${value}"`;
+    }
+
+    if (!value.includes("'")) {
+      return `'${value}'`;
+    }
+
+    return `concat(${value.split('"').map((part) => `"${part}"`).join(`, '"', `)})`;
+  }
+
   async assertSearchResultsUpdated() {
     assert.ok(this.searchKeyword, 'Enter a search keyword before checking results');
     assert.ok(
@@ -568,23 +832,6 @@ class ExploreListingPage {
   async assertSelectedSuggestionApplied() {
     assert.ok(this.selectedSuggestion, 'Select an autocomplete suggestion first');
     await this.page.waitForURL((url) => /^\/destination\/[^/]+$/.test(url.pathname));
-  }
-
-  async assertSelectedSuggestionDetailsDisplayed() {
-    assert.ok(this.selectedSuggestion, 'Select an autocomplete suggestion first');
-
-    const article = await this.findUniqueLocator('destination detail article', [
-      { strategy: 'CSS', locator: this.page.locator('main article') },
-      { strategy: 'XPath', locator: this.page.locator('xpath=//main/article') },
-    ]);
-    await article.waitFor({ state: 'visible' });
-
-    const heading = await this.findUniqueLocator('selected destination heading', [
-      { strategy: 'CSS', locator: article.locator('h1') },
-      { strategy: 'XPath', locator: article.locator('xpath=.//h1') },
-    ]);
-
-    assert.equal((await heading.innerText()).trim(), this.selectedSuggestion);
   }
 
   async assertDestinationCardsDisplayed() {
@@ -784,4 +1031,4 @@ class ExploreListingPage {
   }
 }
 
-module.exports = { ExploreListingPage };
+module.exports = { ExplorePage };

@@ -3,7 +3,14 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "test": "cucumber-js"
+    "test": "cucumber-js",
+    "test:home": "cucumber-js --profile home",
+    "test:explore": "cucumber-js --profile explore",
+    "test:saved": "cucumber-js --profile saved",
+    "test:profile": "cucumber-js --profile profile",
+    "test:headless": "cucumber-js --profile default --profile headless",
+    "test:trace": "cucumber-js --profile default --profile trace",
+    "test:report": "cucumber-js --profile default --profile report"
   },
   "devDependencies": {
     "@cucumber/cucumber": "^11.3.0",

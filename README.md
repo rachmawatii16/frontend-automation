@@ -1,6 +1,6 @@
 # SamosirGo frontend automation tests
 
-An automated UI testing project for SamosirGo, built using Playwright and Cucumber approach.
+An automated UI testing project for SamosirGo, built using Playwright and Cucumber.
 
 ## Setup
 
